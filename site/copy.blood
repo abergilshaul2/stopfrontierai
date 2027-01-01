@@ -1,0 +1,68 @@
+/// Site copy per language. Hebrew is primary (served at `/`), English at `/en/`.
+namespace sfai
+
+@derive(Copy, Eq, Show)
+pub enum Lang { He, En }
+
+pub struct Copy {
+    pub title: str
+    pub description: str
+    pub headline: str
+    pub subhead: str
+    pub read_title: str
+    pub read_body: str
+    pub act_title: str
+    pub act_body: str
+    pub soon: str
+    pub switch_label: str
+}
+
+pub fn lang_code(lang: Lang) -> str {
+    match lang {
+        .He => "he"
+        .En => "en"
+    }
+}
+
+pub fn home_route(lang: Lang) -> str {
+    match lang {
+        .He => "/"
+        .En => "/en/"
+    }
+}
+
+pub fn other(lang: Lang) -> Lang {
+    match lang {
+        .He => .En
+        .En => .He
+    }
+}
+
+pub fn copy_for(lang: Lang) -> Copy {
+    match lang {
+        .He => Copy {
+            title: "צריך בלמים. חייבים להאט.",
+            description: "מה כבר קרה עם AI חזק מדי, ומה אפשר לעשות כדי לעצור את המרוץ.",
+            headline: "צריך בלמים.\nחייבים להאט.",
+            subhead: "מה כבר קרה, ומה אפשר לעשות.",
+            read_title: "לקרוא",
+            read_body: "מה כבר קרה, ולמה ענקיות ה-AI ממשיכות במרוץ.",
+            act_title: "לפעול",
+            act_body: "דרכים פשוטות להשמיע קול ולדרוש בלמים.",
+            soon: "בקרוב",
+            switch_label: "English",
+        }
+        .En => Copy {
+            title: "We need brakes. We must slow down.",
+            description: "What has already happened with too-powerful AI, and what you can do to stop the race.",
+            headline: "We need brakes.\nWe must slow down.",
+            subhead: "What has already happened, and what you can do.",
+            read_title: "Read",
+            read_body: "What has already happened, and why the AI giants keep racing.",
+            act_title: "Act",
+            act_body: "Simple ways to speak up and demand brakes.",
+            soon: "Coming soon",
+            switch_label: "עברית",
+        }
+    }
+}

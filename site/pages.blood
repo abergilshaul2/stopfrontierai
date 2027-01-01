@@ -1,0 +1,87 @@
+/// Page heads and bodies. Pure functions: no effects, rendered by `web.build.Site` or `web.page`.
+namespace sfai
+
+priv fn alternate(origin: str, lang: Lang) -> web.Head.Tag {
+    let tag = web.Head.Tag.link("alternate", "${origin}${home_route(lang)}")
+    web.Head.Tag.attr(move tag, "hreflang", lang_code(lang))
+}
+
+/// Owned strings that a `web.Head` borrows from; build it with `page_meta`, then `page_head`.
+pub struct PageMeta {
+    pub lang: Lang
+    pub code: str
+    pub title: str
+    pub description: str
+    pub canonical: str
+    pub origin: str
+    pub css_url: str
+}
+
+pub fn page_meta(lang: Lang, c: Copy, origin: str, css_url: str) -> PageMeta {
+    PageMeta {
+        lang,
+        code: lang_code(lang),
+        title: c.title.clone(),
+        description: c.description.clone(),
+        canonical: "${origin}${home_route(lang)}",
+        origin: origin.clone(),
+        css_url: css_url.clone(),
+    }
+}
+
+pub fn page_head(m: PageMeta) -> web.Head from { m } {
+    let more: Vec<web.Head.Tag> = []
+    more.push(alternate(m.origin, .He))
+    more.push(alternate(m.origin, .En))
+    web.Head {
+        title: m.title,
+        description: m.description,
+        canonical: m.canonical,
+        lang: m.code,
+        dir: match m.lang {
+            .He => .Rtl
+            .En => .Ltr
+        },
+        icons: web.Icons { svg: "/favicon.svg" },
+        color_scheme: "light",
+        theme_color: "#FFD400",
+        styles: [m.css_url.clone()],
+        more: move more,
+    }
+}
+
+priv fn draw_lines(text: str, mut v: web.View<()>) {
+    let lines = text.split("\n")
+    for i in 0..lines.len() {
+        if i > 0 { v.el("br") { _ => } }
+        v.text(lines[i].clone())
+    }
+}
+
+priv fn draw_card(title: str, body: str, soon: str, mut v: web.View<()>) {
+    v.section(class: "card") { v =>
+        v.h2 { v => v.text(title.clone()) }
+        v.p { v => v.text(body.clone()) }
+        v.span(class: "card__soon") { v => v.text(soon.clone()) }
+    }
+}
+
+pub fn draw_home(lang: Lang, c: Copy, mut v: web.View<()>) {
+    let alt = other(lang)
+    v.header(class: "top") { v =>
+        v.link(home_route(alt), class: "lang-switch", lang: lang_code(alt)) { v =>
+            v.attr("hreflang", lang_code(alt))
+            v.text(c.switch_label.clone())
+        }
+    }
+    v.main(class: "page") { v =>
+        v.section(class: "hero") { v =>
+            v.h1 { v => draw_lines(c.headline, mut v) }
+            v.p(class: "hero__sub") { v => v.text(c.subhead.clone()) }
+        }
+        v.div(class: "cards") { v =>
+            draw_card(c.read_title, c.read_body, c.soon, mut v)
+            draw_card(c.act_title, c.act_body, c.soon, mut v)
+        }
+    }
+}

@@ -1,0 +1,38 @@
+namespace sfai
+
+priv fn render(lang: Lang) -> str {
+    let c = copy_for(lang)
+    let meta = page_meta(lang, c, "https://stopfrontierai.com", "/assets/styles.css")
+    web.page(page_head(meta)) { v => draw_home(lang, c, mut v) }
+}
+
+test "hebrew home is right-to-left and links to english" {
+    let html = render(.He)
+    assert html.contains("lang=\"he\"")
+    assert html.contains("dir=\"rtl\"")
+    assert html.contains("צריך בלמים.")
+    assert html.contains("href=\"/en/\"")
+}
+
+test "english home is left-to-right and links to hebrew" {
+    let html = render(.En)
+    assert html.contains("lang=\"en\"")
+    assert !html.contains("dir=\"rtl\"")
+    assert html.contains("We need brakes.")
+    assert html.contains("href=\"/\"")
+}
+
+test "both pages declare hreflang alternates" {
+    for lang in [Lang.He, Lang.En] {
+        let html = render(lang)
+        assert html.contains("hreflang=\"he\"")
+        assert html.contains("hreflang=\"en\"")
+        assert html.contains("https://stopfrontierai.com/en/")
+    }
+}
+
+test "pages ship no script tags" {
+    for lang in [Lang.He, Lang.En] {
+        assert !render(lang).contains("<script")
+    }
+}

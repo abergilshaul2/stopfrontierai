@@ -95,7 +95,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           npx wrangler versions upload --preview-alias "pr-${PR_NUMBER}" \
             --message "PR #${PR_NUMBER} ${GITHUB_SHA::7}" 2>&1 | tee upload.log
           status=${PIPESTATUS[0]}

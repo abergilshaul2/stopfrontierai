@@ -10,8 +10,9 @@ priv fn run_build() -> () needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails
 
     let site = web.build.Site.new(out_dir)
     site.clean = true
-    // `.bw-manifest` would otherwise be published with the static assets.
+    // `.bw-manifest` and `build-manifest.json` would otherwise be published with the assets.
     site.prune = false
+    site.emit_manifest = false
     site.origin = ORIGIN
     site.public_dir = "public"
 

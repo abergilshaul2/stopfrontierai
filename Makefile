@@ -19,10 +19,11 @@ build:
 # Static checks on the build output, then a wrangler dry run of the real deploy config.
 verify:
 	sh scripts/verify-dist.sh dist
-	npx wrangler deploy --dry-run
+	npx wrangler deploy --dry-run --env=""
+	npx wrangler deploy --dry-run --env preview
 
 dev: build
-	npx wrangler dev
+	npx wrangler dev --env=""
 
 # Links the pinned toolchain's Blood skill so Claude Code loads it in this repo.
 skill:

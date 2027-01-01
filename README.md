@@ -16,5 +16,8 @@ make dev                            # local preview
 
 ## Ship
 
-Open a PR. CI runs `make check` and comments a preview URL. Merging to `main` deploys to
-https://stopfrontierai.com.
+`feature branch → dev → preview → main`
+
+1. Open a PR into `dev`. CI runs `make check` and comments a preview link.
+2. Promote with a PR `dev` → `preview`: deploys https://preview.stopfrontierai.com for UX/UI testing.
+3. Release with a PR `preview` → `main`: deploys https://stopfrontierai.com.

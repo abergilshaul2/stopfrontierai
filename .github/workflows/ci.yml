@@ -1,11 +1,15 @@
 name: ci
 
-# PRs: run the gate, then upload a preview version (same-repo PRs only; forks get no secrets).
-# main: run the gate, then deploy to production. Nothing deploys unless `make check` passed.
+# Branch flow: feature branches -> dev -> preview -> main.
+#   PRs:           `make check`, the promotion-path guard, and (same-repo PRs) a preview version
+#                  on the preview Worker. Forks get no secrets.
+#   push preview:  deploy https://preview.stopfrontierai.com (noindex) for UX/UI testing.
+#   push main:     deploy https://stopfrontierai.com.
+# Nothing deploys unless `make check` passed on that exact commit.
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [dev, preview, main]
   workflow_dispatch:
 
 permissions:
@@ -58,6 +62,7 @@ jobs:
         run: make check
         env:
           BLOOD_TOOLCHAIN: local
+          WRANGLER_HIDE_BANNER: "true"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -66,8 +71,35 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  preview:
-    name: preview
+  promotion:
+    name: promotion path
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Only dev -> preview and preview -> main
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+          HEAD: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          set -eu
+          case "$BASE" in
+            main)
+              if [ "$HEAD" != preview ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+                echo "::error::PRs into main must come from preview (got $HEAD_REPO:$HEAD)"
+                exit 1
+              fi ;;
+            preview)
+              if [ "$HEAD" != dev ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+                echo "::error::PRs into preview must come from dev (got $HEAD_REPO:$HEAD)"
+                exit 1
+              fi ;;
+          esac
+          echo "ok: $HEAD -> $BASE"
+
+  pr-preview:
+    name: PR preview
     needs: check
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
@@ -88,21 +120,23 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: sh scripts/mark-noindex.sh dist
       - name: Upload preview version
         id: upload
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          WRANGLER_HIDE_BANNER: "true"
         run: |
           set +e -uo pipefail
-          npx wrangler versions upload --preview-alias "pr-${PR_NUMBER}" \
+          npx wrangler versions upload --env preview --preview-alias "pr-${PR_NUMBER}" \
             --message "PR #${PR_NUMBER} ${GITHUB_SHA::7}" 2>&1 | tee upload.log
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
-            # Versions need an existing Worker; the first production deploy creates it.
+            # Versions need an existing Worker; the first deploy of the preview branch creates it.
             if grep -qF 'does not yet exist' upload.log; then
-              echo "url=(no preview yet: the Worker is created by the first deploy from main)" >> "$GITHUB_OUTPUT"
+              echo "url=(no PR previews yet: the first deploy of the preview branch creates the preview Worker)" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             exit "$status"
@@ -113,17 +147,22 @@ jobs:
         with:
           header: preview
           message: |
-            Preview for ${{ github.event.pull_request.head.sha }}: ${{ steps.upload.outputs.url || '(URL not found, see the preview job log)' }}
+            Preview for ${{ github.event.pull_request.head.sha }}: ${{ steps.upload.outputs.url || '(URL not found, see the PR preview job log)' }}
 
   deploy:
-    name: deploy production
+    name: deploy ${{ github.ref_name }}
     needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/preview' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment:
-      name: production
-      url: https://stopfrontierai.com
+      name: ${{ github.ref_name == 'main' && 'production' || 'preview' }}
+      url: ${{ github.ref_name == 'main' && 'https://stopfrontierai.com' || 'https://preview.stopfrontierai.com' }}
+    env:
+      # Empty selects the top-level (production) config in wrangler.jsonc.
+      WRANGLER_ENV: ${{ github.ref_name == 'main' && '' || 'preview' }}
+      SITE_URL: ${{ github.ref_name == 'main' && 'https://stopfrontierai.com' || 'https://preview.stopfrontierai.com' }}
+      WRANGLER_HIDE_BANNER: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -137,20 +176,26 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - if: github.ref_name == 'preview'
+        run: sh scripts/mark-noindex.sh dist
       - name: Deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler deploy --message "main ${GITHUB_SHA::7}"
+        run: npx wrangler deploy --env="$WRANGLER_ENV" --message "${GITHUB_REF_NAME} ${GITHUB_SHA::7}"
       - name: Smoke test live site
         run: |
           set -euo pipefail
-          for attempt in $(seq 1 12); do
-            if curl --fail --silent --show-error --max-time 10 https://stopfrontierai.com/ | grep -qF 'lang="he"'; then
+          for attempt in $(seq 1 24); do
+            if curl --fail --silent --show-error --max-time 10 "$SITE_URL/" | grep -qF 'lang="he"'; then
               echo "live site ok (attempt ${attempt})"
+              if [ "$GITHUB_REF_NAME" = preview ]; then
+                curl --silent --head "$SITE_URL/" | grep -qi '^x-robots-tag: noindex' \
+                  || { echo "::error::preview is missing its noindex header"; exit 1; }
+              fi
               exit 0
             fi
             sleep 5
           done
-          echo "::error::https://stopfrontierai.com/ did not serve the Hebrew home page"
+          echo "::error::$SITE_URL/ did not serve the Hebrew home page"
           exit 1

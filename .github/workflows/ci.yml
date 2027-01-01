@@ -95,9 +95,18 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
           npx wrangler versions upload --preview-alias "pr-${PR_NUMBER}" \
-            --message "PR #${PR_NUMBER} ${GITHUB_SHA::7}" | tee upload.log
+            --message "PR #${PR_NUMBER} ${GITHUB_SHA::7}" 2>&1 | tee upload.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            # Versions need an existing Worker; the first production deploy creates it.
+            if grep -qF 'does not yet exist' upload.log; then
+              echo "url=(no preview yet: the Worker is created by the first deploy from main)" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            exit "$status"
+          fi
           url="$(grep -oE 'https://pr-[0-9]+-[a-z0-9.-]+\.workers\.dev' upload.log | head -1 || true)"
           echo "url=${url}" >> "$GITHUB_OUTPUT"
       - uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2

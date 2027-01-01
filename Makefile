@@ -14,7 +14,7 @@ lint:
 	cd site && $(BLOOD) check && $(BLOOD) lint
 
 build:
-	cd site && $(BLOOD) run -- ../dist
+	cd site && $(BLOOD) run -- $(CURDIR)/dist
 
 # Static checks on the build output, then a wrangler dry run of the real deploy config.
 verify:

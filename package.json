@@ -1,0 +1,12 @@
+{
+  "name": "stopfrontierai",
+  "private": true,
+  "description": "Tooling only: the site itself is Blood (see site/).",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "preview": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  }
+}

@@ -1,0 +1,38 @@
+/// Builds the static site into `../dist` (or the first CLI arg). Run from `site/`.
+namespace sfai
+
+priv const ORIGIN: str = "https://stopfrontierai.com"
+
+priv fn run_build() -> () needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let out_dir = if args.len() > 0 { args[0].clone() } else { "../dist" }
+
+    let site = web.build.Site.new(out_dir)
+    site.clean = true
+    // `.bw-manifest` would otherwise be published with the static assets.
+    site.prune = false
+    site.origin = ORIGIN
+    site.public_dir = "public"
+
+    let css_url = site.add_asset("styles.css", "styles.css")?
+    for lang in [Lang.He, Lang.En] {
+        let c = copy_for(lang)
+        let meta = page_meta(lang, c, ORIGIN, css_url)
+        site.add_page(home_route(lang), page_head(meta)) { v => draw_home(lang, c, mut v) }
+    }
+
+    let rep = site.build()?
+    std.sys.Stdio.write_out(rep.format_table())?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let ok = try { run_build()?; true } catch {
+            e => {
+                std.sys.Stdio.eprintln("site build failed: ${e}")
+                false
+            }
+        }
+        if ok { 0u8 } else { 1u8 }
+    }
+}

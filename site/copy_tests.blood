@@ -1,0 +1,26 @@
+namespace sfai
+
+test "every language has complete copy" {
+    for lang in [Lang.He, Lang.En] {
+        let c = copy_for(lang)
+        assert !c.title.is_empty()
+        assert !c.description.is_empty()
+        assert !c.headline.is_empty()
+        assert !c.subhead.is_empty()
+        assert !c.read_title.is_empty()
+        assert !c.read_body.is_empty()
+        assert !c.act_title.is_empty()
+        assert !c.act_body.is_empty()
+        assert !c.soon.is_empty()
+        assert !c.switch_label.is_empty()
+    }
+}
+
+test "routes and language codes match" {
+    assert lang_code(.He) == "he"
+    assert lang_code(.En) == "en"
+    assert home_route(.He) == "/"
+    assert home_route(.En) == "/en/"
+    assert other(.He) == Lang.En
+    assert other(.En) == Lang.He
+}

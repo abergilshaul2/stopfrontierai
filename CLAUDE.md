@@ -23,8 +23,12 @@ QR code on a poster, almost always on a phone. Hebrew (RTL) is primary at `/`, E
 - Prerequisites: `sudo apt-get install clang lld`, `sh scripts/install-blood.sh`, `nvm use`, `npm ci`.
 
 ## Rules
-- Work on a branch, open a PR. CI runs `make check`, posts a preview URL, and deploys `main` to
-  production only after the check passes. Never push to `main` directly.
+- Branch flow: `feat/*`, `fix/*`, `chore/*` → PR into **`dev`** → PR `dev` → **`preview`**
+  (deploys https://preview.stopfrontierai.com, noindex, for UX/UI testing) → PR `preview` →
+  **`main`** (deploys https://stopfrontierai.com). CI rejects any other PR into `preview`/`main`.
+- Never push to `dev`, `preview` or `main` directly. Every PR runs `make check` and gets a
+  preview link; a deploy only happens after the check passes on that commit.
+- Promotion PRs (`dev`→`preview`, `preview`→`main`) use merge commits, never squash.
 - Write the failing test first, then the code.
 - Pages stay Tier 0 (no `<script>`) unless a feature truly needs interactivity.
 - Out of scope for now: newsletter, payments.
